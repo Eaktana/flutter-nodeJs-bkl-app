@@ -1,0 +1,255 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum UserRole {
+  DRIVER
+  ADMIN
+}
+
+enum ShippingStatus {
+  PENDING
+  ACCEPTED
+  SHIPPED
+  COMPLETED
+  CANCELLED
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  username  String   @unique
+  password  String
+  role      UserRole @default(DRIVER)
+  createdAt DateTime @default(now())
+
+  adminProfile  AdminProfile?
+  driverProfile DriverProfile?
+
+  chatRoomsAsUser  ChatRoom[]    @relation("ChatRoomUser")
+  chatRoomsAsAdmin ChatRoom[]    @relation("ChatRoomAdmin")
+  sentMessages     ChatMessage[] @relation("ChatMessageSender")
+}
+
+model AdminProfile {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @unique
+  user      User     @relation(fields: [userId], references: [id])
+
+  prefix String
+  name   String
+  phone  String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model DriverProfile {
+  id     Int  @id @default(autoincrement())
+  userId Int  @unique
+  user   User @relation(fields: [userId], references: [id])
+
+  prefix String
+  name   String
+  dateOfBirth DateTime
+  phone  String
+
+  addressDetail   String
+  addressBuilding String?
+  addressStreet   String?
+
+  subdistrictId Int
+  subdistrict   Subdistrict @relation(fields: [subdistrictId], references: [id])
+
+  emergencyContactPrefix   String
+  emergencyContactName     String
+  emergencyContactPhone    String
+  emergencyContactRelation String
+
+  acceptTerms Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  documents     DriverDocuments?
+  helpers       Helper[]
+  shippingNotes ShippingNote[]
+}
+
+model DriverDocuments {
+  id              Int          @id @default(autoincrement())
+  driverProfileId Int          @unique
+  driverProfile   DriverProfile @relation(fields: [driverProfileId], references: [id])
+
+  driverLicenseImageUrl String
+  driverIdCardImageUrl  String
+  driverFaceImageUrl    String
+  vehicleRegistrationImageUrl String
+
+  vehicleFrontImageUrl String
+  vehicleBackImageUrl  String
+  vehicleLeftImageUrl  String
+  vehicleRightImageUrl String
+
+  safetyVestImageUrl   String
+  safetyShoesImageUrl  String
+  wheelChockImageUrl   String
+}
+
+model Helper {
+  id              Int          @id @default(autoincrement())
+  driverProfileId Int?
+  driverProfile   DriverProfile? @relation(fields: [driverProfileId], references: [id])
+
+  prefix String
+  name   String
+  phone  String
+  idCardImageUrl String
+}
+
+model Province {
+  id   Int    @id @default(autoincrement())
+  name String @unique
+
+  districts District[]
+}
+
+model District {
+  id         Int      @id @default(autoincrement())
+  provinceId Int
+  province   Province @relation(fields: [provinceId], references: [id])
+
+  name String
+
+  subdistricts Subdistrict[]
+
+  @@unique([provinceId, name])
+}
+
+model Subdistrict {
+  id         Int      @id @default(autoincrement())
+  districtId Int
+  district   District @relation(fields: [districtId], references: [id])
+
+  name    String
+  zipCode String
+
+  driverProfiles DriverProfile[]
+
+  @@unique([districtId, name])
+}
+
+model ChatRoom {
+  id Int @id @default(autoincrement())
+
+  userId  Int
+  adminId Int
+
+  user  User @relation("ChatRoomUser", fields: [userId], references: [id], map: "fk_chatroom_user")
+  admin User @relation("ChatRoomAdmin", fields: [adminId], references: [id], map: "fk_chatroom_admin")
+
+  createdAt DateTime @default(now())
+
+  messages ChatMessage[]
+
+  @@unique([userId, adminId])
+  @@index([userId])
+  @@index([adminId])
+}
+
+model ChatMessage {
+  id Int @id @default(autoincrement())
+
+  chatRoomId Int
+  chatRoom   ChatRoom @relation(fields: [chatRoomId], references: [id], map: "fk_chatmessage_room")
+
+  senderId Int
+  sender   User @relation("ChatMessageSender", fields: [senderId], references: [id], map: "fk_chatmessage_sender")
+
+  content   String
+  type      String
+  mediaUrl  String?
+  isReadByAdmin Boolean @default(false)
+
+  createdAt DateTime @default(now())
+
+  @@index([chatRoomId])
+  @@index([senderId])
+}
+
+model ShippingNote {
+  id Int @id @default(autoincrement())
+
+  shippingNoteNumber String @unique
+
+  driverProfileId Int?
+  driverProfile   DriverProfile? @relation(fields: [driverProfileId], references: [id])
+
+  status ShippingStatus @default(PENDING)
+
+  priceAmount Int
+
+  arrivalAtDepotAt DateTime?
+  shippedOutAt     DateTime?
+
+  plannerName String
+  truckType    String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  deliveryOrders DeliveryOrder[]
+}
+
+model DeliveryOrder {
+  id Int @id @default(autoincrement())
+
+  deliveryOrderNumber String @unique
+
+  shippingNoteId Int?
+  shippingNote   ShippingNote? @relation(fields: [shippingNoteId], references: [id])
+
+  customerName    String
+  customerPhone   String
+  customerAddress String
+  area            String
+
+  pickupContactName  String
+  pickupContactPhone String
+  pickupAddress      String
+
+  brand String
+
+  plannedReceiveAt DateTime?
+  dueAt            DateTime?
+
+  receiveStatus ShippingStatus @default(PENDING)
+  receivedAt    DateTime?
+  receivedRemark String?
+  receivedPhotoUrl String?
+  receivedSignatureUrl String?
+
+  shipStatus ShippingStatus @default(PENDING)
+  shippedAt  DateTime?
+  shippedRemark String?
+  shippedPhotoUrl String?
+  shippedSignatureUrl String?
+
+  models DeliveryOrderModel[]
+}
+
+model DeliveryOrderModel {
+  id Int @id @default(autoincrement())
+
+  deliveryOrderId Int
+  deliveryOrder   DeliveryOrder @relation(fields: [deliveryOrderId], references: [id])
+
+  modelName    String
+  cubicMeters  Float
+  quantity     Int
+
+  @@index([deliveryOrderId])
+}
